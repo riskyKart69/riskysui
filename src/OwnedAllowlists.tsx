@@ -1,16 +1,12 @@
 // Copyright (c), Mysten Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCurrentAccount, useSuiClient } from '@mysten/dapp-kit';
+import { useSuiClient } from '@mysten/dapp-kit';
 import { useCallback, useEffect, useState } from 'react';
-import { useNetworkVariable } from './networkConfig';
 import { Button, Card } from '@radix-ui/themes';
 import { getObjectExplorerLink } from './utils';
-
-export interface Cap {
-  id: string;
-  allowlist_id: string;
-}
+import { useOwnedCaps } from './hooks';
+import { extractObjectFields } from './shared';
 
 export interface CardItem {
   cap_id: string;
@@ -20,41 +16,20 @@ export interface CardItem {
 }
 
 export function AllAllowlist() {
-  const packageId = useNetworkVariable('packageId');
-  const currentAccount = useCurrentAccount();
   const suiClient = useSuiClient();
+  const { fetchCaps } = useOwnedCaps('allowlist', 'allowlist_id');
 
   const [cardItems, setCardItems] = useState<CardItem[]>([]);
 
   const getCapObj = useCallback(async () => {
-    if (!currentAccount?.address) return;
-
-    const res = await suiClient.getOwnedObjects({
-      owner: currentAccount?.address,
-      options: {
-        showContent: true,
-        showType: true,
-      },
-      filter: {
-        StructType: `${packageId}::allowlist::Cap`,
-      },
-    });
-    const caps = res.data
-      .map((obj) => {
-        const fields = (obj!.data!.content as { fields: any }).fields;
-        return {
-          id: fields?.id.id,
-          allowlist_id: fields?.allowlist_id,
-        };
-      })
-      .filter((item) => item !== null) as Cap[];
+    const caps = await fetchCaps();
     const cardItems: CardItem[] = await Promise.all(
       caps.map(async (cap) => {
         const allowlist = await suiClient.getObject({
           id: cap.allowlist_id,
           options: { showContent: true },
         });
-        const fields = (allowlist.data?.content as { fields: any })?.fields || {};
+        const fields = extractObjectFields(allowlist.data!) || {};
         return {
           cap_id: cap.id,
           allowlist_id: cap.allowlist_id,
@@ -64,7 +39,7 @@ export function AllAllowlist() {
       }),
     );
     setCardItems(cardItems);
-  }, [currentAccount?.address]);
+  }, [fetchCaps, suiClient]);
 
   useEffect(() => {
     getCapObj();

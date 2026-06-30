@@ -3,10 +3,10 @@
 import React, { useState } from 'react';
 import { Transaction } from '@mysten/sui/transactions';
 import { useNetworkVariable } from './networkConfig';
-import { useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit';
 import { Button, Card, Flex, Spinner, Text } from '@radix-ui/themes';
-import { getAllowlistedKeyServers, SealClient } from '@mysten/seal';
 import { fromHex, toHex } from '@mysten/sui/utils';
+import { useExecuteTransaction, useSealClient } from './hooks';
+import { GAS_BUDGET } from './shared';
 
 export type Data = {
   status: string;
@@ -44,12 +44,7 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
 
   const NUM_EPOCH = 1;
   const packageId = useNetworkVariable('packageId');
-  const suiClient = useSuiClient();
-  const client = new SealClient({
-    suiClient,
-    serverObjectIds: getAllowlistedKeyServers('testnet'),
-    verifyKeyServers: false,
-  });
+  const client = useSealClient();
 
   const services: WalrusService[] = [
     {
@@ -78,20 +73,11 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
     return `${service?.publisherUrl}/v1/${cleanPath}`;
   }
 
-  const { mutate: signAndExecute } = useSignAndExecuteTransaction({
-    execute: async ({ bytes, signature }) =>
-      await suiClient.executeTransactionBlock({
-        transactionBlock: bytes,
-        signature,
-        options: {
-          showRawEffects: true,
-          showEffects: true,
-        },
-      }),
-  });
+  const { mutate: signAndExecute } = useExecuteTransaction();
 
-  const handleFileChange = (event: any) => {
-    const file = event.target.files[0];
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
     // Max 10 MiB size
     if (file.size > 10 * 1024 * 1024) {
       alert('File size must be less than 10 MiB');
@@ -138,7 +124,8 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
     }
   };
 
-  const displayUpload = (storage_info: any, media_type: any) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const displayUpload = (storage_info: any, media_type: string) => {
     let info;
     if ('alreadyCertified' in storage_info) {
       info = {
@@ -150,7 +137,7 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
         suiBaseUrl: SUI_VIEW_TX_URL,
         blobUrl: getAggregatorUrl(`/v1/blobs/${storage_info.alreadyCertified.blobId}`),
         suiUrl: `${SUI_VIEW_OBJECT_URL}/${storage_info.alreadyCertified.event.txDigest}`,
-        isImage: media_type.startsWith('image'),
+        isImage: String(media_type.startsWith('image')),
       };
     } else if ('newlyCreated' in storage_info) {
       info = {
@@ -162,7 +149,7 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
         suiBaseUrl: SUI_VIEW_OBJECT_URL,
         blobUrl: getAggregatorUrl(`/v1/blobs/${storage_info.newlyCreated.blobObject.blobId}`),
         suiUrl: `${SUI_VIEW_OBJECT_URL}/${storage_info.newlyCreated.blobObject.id}`,
-        isImage: media_type.startsWith('image'),
+        isImage: String(media_type.startsWith('image')),
       };
     } else {
       throw Error('Unhandled successful response!');
@@ -194,7 +181,7 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
       arguments: [tx.object(wl_id), tx.object(cap_id), tx.pure.string(info!.blobId)],
     });
 
-    tx.setGasBudget(10000000);
+    tx.setGasBudget(GAS_BUDGET);
     signAndExecute(
       {
         transaction: tx,

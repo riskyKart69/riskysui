@@ -1,11 +1,13 @@
 // Copyright (c), Mysten Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
-import { useCurrentAccount, useSuiClient } from '@mysten/dapp-kit';
+import { useSuiClient } from '@mysten/dapp-kit';
 import { Card, Flex } from '@radix-ui/themes';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useNetworkVariable } from './networkConfig';
 import { getObjectExplorerLink } from './utils';
+import { usePolling, useOwnedCaps } from './hooks';
+import { extractObjectFields } from './shared';
 
 export interface Service {
   id: string;
@@ -22,19 +24,18 @@ interface AllowlistProps {
 
 export function Service({ setRecipientAllowlist, setCapId }: AllowlistProps) {
   const suiClient = useSuiClient();
-  const packageId = useNetworkVariable('packageId');
-  const currentAccount = useCurrentAccount();
+  useNetworkVariable('packageId');
   const [service, setService] = useState<Service>();
   const { id } = useParams();
+  const { fetchCaps } = useOwnedCaps('subscription', 'service_id');
 
-  useEffect(() => {
-    async function getService() {
-      // load the service for the given id
-      const service = await suiClient.getObject({
+  usePolling(
+    async () => {
+      const serviceObj = await suiClient.getObject({
         id: id!,
         options: { showContent: true },
       });
-      const fields = (service.data?.content as { fields: any })?.fields || {};
+      const fields = extractObjectFields(serviceObj.data!) || {};
       setService({
         id: id!,
         fee: fields.fee,
@@ -44,43 +45,16 @@ export function Service({ setRecipientAllowlist, setCapId }: AllowlistProps) {
       });
       setRecipientAllowlist(id!);
 
-      // load all caps
-      const res = await suiClient.getOwnedObjects({
-        owner: currentAccount?.address!,
-        options: {
-          showContent: true,
-          showType: true,
-        },
-        filter: {
-          StructType: `${packageId}::subscription::Cap`,
-        },
-      });
-
-      // find the cap for the given service id
-      const capId = res.data
-        .map((obj) => {
-          const fields = (obj!.data!.content as { fields: any }).fields;
-          return {
-            id: fields?.id.id,
-            service_id: fields?.service_id,
-          };
-        })
+      const caps = await fetchCaps();
+      const matchingCapId = caps
         .filter((item) => item.service_id === id)
-        .map((item) => item.id) as string[];
-      setCapId(capId[0]);
-    }
-
-    // Call getService immediately
-    getService();
-
-    // Set up interval to call getService every 3 seconds
-    const intervalId = setInterval(() => {
-      getService();
-    }, 3000);
-
-    // Cleanup interval on component unmount
-    return () => clearInterval(intervalId);
-  }, [id]); // Only depend on id since it's needed for the API calls
+        .map((item) => item.id);
+      if (matchingCapId[0]) {
+        setCapId(matchingCapId[0]);
+      }
+    },
+    [id],
+  );
 
   return (
     <Flex direction="column" gap="2" justify="start">

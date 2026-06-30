@@ -1,16 +1,12 @@
 // Copyright (c), Mysten Labs, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCurrentAccount, useSuiClient } from '@mysten/dapp-kit';
-import { useEffect, useState } from 'react';
-import { useNetworkVariable } from './networkConfig';
+import { useSuiClient } from '@mysten/dapp-kit';
+import { useState } from 'react';
 import { Button, Card } from '@radix-ui/themes';
 import { getObjectExplorerLink } from './utils';
-
-export interface Cap {
-  id: string;
-  service_id: string;
-}
+import { usePolling, useOwnedCaps } from './hooks';
+import { extractObjectFields } from './shared';
 
 export interface CardItem {
   id: string;
@@ -21,43 +17,21 @@ export interface CardItem {
 }
 
 export function AllServices() {
-  const packageId = useNetworkVariable('packageId');
-  const currentAccount = useCurrentAccount();
   const suiClient = useSuiClient();
+  const { fetchCaps, currentAccount } = useOwnedCaps('subscription', 'service_id');
 
   const [cardItems, setCardItems] = useState<CardItem[]>([]);
 
-  useEffect(() => {
-    async function getCapObj() {
-      // get all owned cap objects
-      const res = await suiClient.getOwnedObjects({
-        owner: currentAccount?.address!,
-        options: {
-          showContent: true,
-          showType: true,
-        },
-        filter: {
-          StructType: `${packageId}::subscription::Cap`,
-        },
-      });
-      const caps = res.data
-        .map((obj) => {
-          const fields = (obj!.data!.content as { fields: any }).fields;
-          return {
-            id: fields?.id.id,
-            service_id: fields?.service_id,
-          };
-        })
-        .filter((item) => item !== null) as Cap[];
-
-      // get all services of all the owned cap objects
-      const cardItems: CardItem[] = await Promise.all(
+  usePolling(
+    async () => {
+      const caps = await fetchCaps();
+      const items: CardItem[] = await Promise.all(
         caps.map(async (cap) => {
           const service = await suiClient.getObject({
             id: cap.service_id,
             options: { showContent: true },
           });
-          const fields = (service.data?.content as { fields: any })?.fields || {};
+          const fields = extractObjectFields(service.data!) || {};
           return {
             id: cap.service_id,
             fee: fields.fee,
@@ -67,20 +41,10 @@ export function AllServices() {
           };
         }),
       );
-      setCardItems(cardItems);
-    }
-
-    // Call getCapObj immediately
-    getCapObj();
-
-    // Set up interval to call getCapObj every 3 seconds
-    const intervalId = setInterval(() => {
-      getCapObj();
-    }, 3000);
-
-    // Cleanup interval on component unmount
-    return () => clearInterval(intervalId);
-  }, [currentAccount?.address]); // Empty dependency array since we don't need any external values
+      setCardItems(items);
+    },
+    [currentAccount?.address],
+  );
 
   return (
     <div>
