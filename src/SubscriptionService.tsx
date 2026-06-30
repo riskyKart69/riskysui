@@ -25,49 +25,55 @@ export function Service({ setRecipientAllowlist, setCapId }: AllowlistProps) {
   const packageId = useNetworkVariable('packageId');
   const currentAccount = useCurrentAccount();
   const [service, setService] = useState<Service>();
+  const [error, setError] = useState<string | null>(null);
   const { id } = useParams();
 
   useEffect(() => {
     async function getService() {
-      // load the service for the given id
-      const service = await suiClient.getObject({
-        id: id!,
-        options: { showContent: true },
-      });
-      const fields = (service.data?.content as { fields: any })?.fields || {};
-      setService({
-        id: id!,
-        fee: fields.fee,
-        ttl: fields.ttl,
-        owner: fields.owner,
-        name: fields.name,
-      });
-      setRecipientAllowlist(id!);
+      try {
+        // load the service for the given id
+        const service = await suiClient.getObject({
+          id: id!,
+          options: { showContent: true },
+        });
+        const fields = (service.data?.content as { fields: any })?.fields || {};
+        setService({
+          id: id!,
+          fee: fields.fee,
+          ttl: fields.ttl,
+          owner: fields.owner,
+          name: fields.name,
+        });
+        setRecipientAllowlist(id!);
 
-      // load all caps
-      const res = await suiClient.getOwnedObjects({
-        owner: currentAccount?.address!,
-        options: {
-          showContent: true,
-          showType: true,
-        },
-        filter: {
-          StructType: `${packageId}::subscription::Cap`,
-        },
-      });
+        // load all caps
+        const res = await suiClient.getOwnedObjects({
+          owner: currentAccount?.address!,
+          options: {
+            showContent: true,
+            showType: true,
+          },
+          filter: {
+            StructType: `${packageId}::subscription::Cap`,
+          },
+        });
 
-      // find the cap for the given service id
-      const capId = res.data
-        .map((obj) => {
-          const fields = (obj!.data!.content as { fields: any }).fields;
-          return {
-            id: fields?.id.id,
-            service_id: fields?.service_id,
-          };
-        })
-        .filter((item) => item.service_id === id)
-        .map((item) => item.id) as string[];
-      setCapId(capId[0]);
+        // find the cap for the given service id
+        const capId = res.data
+          .map((obj) => {
+            const fields = (obj!.data!.content as { fields: any }).fields;
+            return {
+              id: fields?.id.id,
+              service_id: fields?.service_id,
+            };
+          })
+          .filter((item) => item.service_id === id)
+          .map((item) => item.id) as string[];
+        setCapId(capId[0]);
+      } catch (err) {
+        console.error('Failed to fetch service:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load service');
+      }
     }
 
     // Call getService immediately
@@ -84,6 +90,11 @@ export function Service({ setRecipientAllowlist, setCapId }: AllowlistProps) {
 
   return (
     <Flex direction="column" gap="2" justify="start">
+      {error && (
+        <Card>
+          <p style={{ color: 'red' }}>{error}</p>
+        </Card>
+      )}
       <Card key={`${service?.id}`}>
         <h2 style={{ marginBottom: '1rem' }}>
           Admin View: Service {service?.name} (ID {service?.id && getObjectExplorerLink(service.id)}

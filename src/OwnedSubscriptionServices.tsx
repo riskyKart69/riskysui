@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCurrentAccount, useSuiClient } from '@mysten/dapp-kit';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNetworkVariable } from './networkConfig';
 import { Button, Card } from '@radix-ui/themes';
 import { getObjectExplorerLink } from './utils';
@@ -26,12 +26,15 @@ export function AllServices() {
   const suiClient = useSuiClient();
 
   const [cardItems, setCardItems] = useState<CardItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function getCapObj() {
+  const getCapObj = useCallback(async () => {
+    if (!currentAccount?.address) return;
+
+    try {
       // get all owned cap objects
       const res = await suiClient.getOwnedObjects({
-        owner: currentAccount?.address!,
+        owner: currentAccount.address,
         options: {
           showContent: true,
           showType: true,
@@ -68,8 +71,13 @@ export function AllServices() {
         }),
       );
       setCardItems(cardItems);
+    } catch (err) {
+      console.error('Failed to fetch services:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load services');
     }
+  }, [currentAccount?.address]);
 
+  useEffect(() => {
     // Call getCapObj immediately
     getCapObj();
 
@@ -80,11 +88,12 @@ export function AllServices() {
 
     // Cleanup interval on component unmount
     return () => clearInterval(intervalId);
-  }, [currentAccount?.address]); // Empty dependency array since we don't need any external values
+  }, [getCapObj]);
 
   return (
     <div>
       <h2 style={{ marginBottom: '1rem' }}>Admin View: Owned Subscription Services</h2>
+      {error && <p style={{ color: 'red', marginBottom: '1rem' }}>{error}</p>}
       <p style={{ marginBottom: '2rem' }}>
         This is all the services that you have created. Click manage to upload new files to the
         service.

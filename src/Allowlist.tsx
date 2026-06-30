@@ -28,47 +28,53 @@ export function Allowlist({ setRecipientAllowlist, setCapId }: AllowlistProps) {
   const [allowlist, setAllowlist] = useState<Allowlist>();
   const { id } = useParams();
   const [capId, setInnerCapId] = useState<string>();
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function getAllowlist() {
-      // load all caps
-      const res = await suiClient.getOwnedObjects({
-        owner: currentAccount?.address!,
-        options: {
-          showContent: true,
-          showType: true,
-        },
-        filter: {
-          StructType: `${packageId}::allowlist::Cap`,
-        },
-      });
+      try {
+        // load all caps
+        const res = await suiClient.getOwnedObjects({
+          owner: currentAccount?.address!,
+          options: {
+            showContent: true,
+            showType: true,
+          },
+          filter: {
+            StructType: `${packageId}::allowlist::Cap`,
+          },
+        });
 
-      // find the cap for the given allowlist id
-      const capId = res.data
-        .map((obj) => {
-          const fields = (obj!.data!.content as { fields: any }).fields;
-          return {
-            id: fields?.id.id,
-            allowlist_id: fields?.allowlist_id,
-          };
-        })
-        .filter((item) => item.allowlist_id === id)
-        .map((item) => item.id) as string[];
-      setCapId(capId[0]);
-      setInnerCapId(capId[0]);
+        // find the cap for the given allowlist id
+        const capId = res.data
+          .map((obj) => {
+            const fields = (obj!.data!.content as { fields: any }).fields;
+            return {
+              id: fields?.id.id,
+              allowlist_id: fields?.allowlist_id,
+            };
+          })
+          .filter((item) => item.allowlist_id === id)
+          .map((item) => item.id) as string[];
+        setCapId(capId[0]);
+        setInnerCapId(capId[0]);
 
-      // load the allowlist for the given id
-      const allowlist = await suiClient.getObject({
-        id: id!,
-        options: { showContent: true },
-      });
-      const fields = (allowlist.data?.content as { fields: any })?.fields || {};
-      setAllowlist({
-        id: id!,
-        name: fields.name,
-        list: fields.list,
-      });
-      setRecipientAllowlist(id!);
+        // load the allowlist for the given id
+        const allowlist = await suiClient.getObject({
+          id: id!,
+          options: { showContent: true },
+        });
+        const fields = (allowlist.data?.content as { fields: any })?.fields || {};
+        setAllowlist({
+          id: id!,
+          name: fields.name,
+          list: fields.list,
+        });
+        setRecipientAllowlist(id!);
+      } catch (err) {
+        console.error('Failed to fetch allowlist:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load allowlist');
+      }
     }
 
     // Call getAllowlist immediately
@@ -116,6 +122,10 @@ export function Allowlist({ setRecipientAllowlist, setCapId }: AllowlistProps) {
           onSuccess: async (result) => {
             console.log('res', result);
           },
+          onError: (err) => {
+            console.error('Add to allowlist failed:', err);
+            setError(err instanceof Error ? err.message : 'Failed to add address to allowlist');
+          },
         },
       );
     }
@@ -138,6 +148,12 @@ export function Allowlist({ setRecipientAllowlist, setCapId }: AllowlistProps) {
           onSuccess: async (result) => {
             console.log('res', result);
           },
+          onError: (err) => {
+            console.error('Remove from allowlist failed:', err);
+            setError(
+              err instanceof Error ? err.message : 'Failed to remove address from allowlist',
+            );
+          },
         },
       );
     }
@@ -145,6 +161,16 @@ export function Allowlist({ setRecipientAllowlist, setCapId }: AllowlistProps) {
 
   return (
     <Flex direction="column" gap="2" justify="start">
+      {error && (
+        <Card>
+          <Flex direction="row" gap="2" align="center">
+            <p style={{ color: 'red' }}>{error}</p>
+            <Button variant="soft" color="gray" onClick={() => setError(null)}>
+              Dismiss
+            </Button>
+          </Flex>
+        </Card>
+      )}
       <Card key={`${allowlist?.id}`}>
         <h2 style={{ marginBottom: '1rem' }}>
           Admin View: Allowlist {allowlist?.name} (ID{' '}
