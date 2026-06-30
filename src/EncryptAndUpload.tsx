@@ -38,6 +38,7 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
   const [info, setInfo] = useState<Data | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [selectedService, setSelectedService] = useState<string>('service1');
+  const [error, setError] = useState<string | null>(null);
 
   const SUI_VIEW_TX_URL = `https://suiscan.xyz/testnet/tx`;
   const SUI_VIEW_OBJECT_URL = `https://suiscan.xyz/testnet/object`;
@@ -108,33 +109,49 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
 
   const handleSubmit = () => {
     setIsUploading(true);
+    setError(null);
     if (file) {
       const reader = new FileReader();
       reader.onload = async function (event) {
         if (event.target && event.target.result) {
           const result = event.target.result;
           if (result instanceof ArrayBuffer) {
-            const nonce = crypto.getRandomValues(new Uint8Array(5));
-            const policyObjectBytes = fromHex(policyObject);
-            const id = toHex(new Uint8Array([...policyObjectBytes, ...nonce]));
-            const { encryptedObject: encryptedBytes } = await client.encrypt({
-              threshold: 2,
-              packageId,
-              id,
-              data: new Uint8Array(result),
-            });
-            const storageInfo = await storeBlob(encryptedBytes);
-            displayUpload(storageInfo.info, file.type);
-            setIsUploading(false);
+            try {
+              const nonce = crypto.getRandomValues(new Uint8Array(5));
+              const policyObjectBytes = fromHex(policyObject);
+              const id = toHex(new Uint8Array([...policyObjectBytes, ...nonce]));
+              const { encryptedObject: encryptedBytes } = await client.encrypt({
+                threshold: 2,
+                packageId,
+                id,
+                data: new Uint8Array(result),
+              });
+              const storageInfo = await storeBlob(encryptedBytes);
+              displayUpload(storageInfo.info, file.type);
+            } catch (err) {
+              const errorMsg =
+                err instanceof Error ? err.message : 'Failed to encrypt and upload file';
+              console.error('Encrypt/upload failed:', err);
+              setError(errorMsg);
+            } finally {
+              setIsUploading(false);
+            }
           } else {
             console.error('Unexpected result type:', typeof result);
+            setError('Failed to read file: unexpected result type');
             setIsUploading(false);
           }
         }
       };
+      reader.onerror = function () {
+        console.error('FileReader error:', reader.error);
+        setError('Failed to read file');
+        setIsUploading(false);
+      };
       reader.readAsArrayBuffer(file);
     } else {
-      console.error('No file selected');
+      setError('No file selected');
+      setIsUploading(false);
     }
   };
 
@@ -170,21 +187,19 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
     setInfo(info);
   };
 
-  const storeBlob = (encryptedData: Uint8Array) => {
-    return fetch(`${getPublisherUrl(`/v1/blobs?epochs=${NUM_EPOCH}`)}`, {
+  const storeBlob = async (encryptedData: Uint8Array) => {
+    const response = await fetch(`${getPublisherUrl(`/v1/blobs?epochs=${NUM_EPOCH}`)}`, {
       method: 'PUT',
       body: encryptedData,
-    }).then((response) => {
-      if (response.status === 200) {
-        return response.json().then((info) => {
-          return { info };
-        });
-      } else {
-        alert('Error publishing the blob on Walrus, please select a different Walrus service.');
-        setIsUploading(false);
-        throw new Error('Something went wrong when storing the blob!');
-      }
     });
+    if (response.status === 200) {
+      const info = await response.json();
+      return { info };
+    } else {
+      throw new Error(
+        'Error publishing the blob on Walrus, please select a different Walrus service.',
+      );
+    }
   };
 
   async function handlePublish(wl_id: string, cap_id: string, moduleName: string) {
@@ -203,6 +218,12 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
         onSuccess: async (result) => {
           console.log('res', result);
           alert('Blob attached successfully, now share the link or upload more.');
+        },
+        onError: (err) => {
+          console.error('Publish transaction failed:', err);
+          setError(
+            err instanceof Error ? err.message : 'Failed to associate file to Sui object',
+          );
         },
       },
     );
@@ -240,6 +261,11 @@ export function WalrusUpload({ policyObject, cap_id, moduleName }: WalrusUploadP
         >
           First step: Encrypt and upload to Walrus
         </Button>
+        {error && (
+          <Text color="red" size="2">
+            {error}
+          </Text>
+        )}
         {isUploading && (
           <div role="status">
             <Spinner className="animate-spin" aria-label="Uploading" />

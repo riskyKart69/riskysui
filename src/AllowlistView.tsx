@@ -6,7 +6,6 @@ import { useNetworkVariable } from './networkConfig';
 import { AlertDialog, Button, Card, Dialog, Flex, Grid } from '@radix-ui/themes';
 import { fromHex } from '@mysten/sui/utils';
 import { Transaction } from '@mysten/sui/transactions';
-import { SuiClient } from '@mysten/sui/client';
 import { getAllowlistedKeyServers, SealClient, SessionKey } from '@mysten/seal';
 import { useParams } from 'react-router-dom';
 import { downloadAndDecrypt, getObjectExplorerLink, MoveCallConstructor } from './utils';
@@ -60,22 +59,27 @@ const Feeds: React.FC<{ suiAddress: string }> = ({ suiAddress }) => {
   }, [id, suiClient, packageId]); // Add all dependencies that getFeed uses
 
   async function getFeed() {
-    const allowlist = await suiClient.getObject({
-      id: id!,
-      options: { showContent: true },
-    });
-    const encryptedObjects = await suiClient
-      .getDynamicFields({
-        parentId: id!,
-      })
-      .then((res) => res.data.map((obj) => obj.name.value as string));
-    const fields = (allowlist.data?.content as { fields: any })?.fields || {};
-    const feedData = {
-      allowlistId: id!,
-      allowlistName: fields?.name,
-      blobIds: encryptedObjects,
-    };
-    setFeed(feedData);
+    try {
+      const allowlist = await suiClient.getObject({
+        id: id!,
+        options: { showContent: true },
+      });
+      const encryptedObjects = await suiClient
+        .getDynamicFields({
+          parentId: id!,
+        })
+        .then((res) => res.data.map((obj) => obj.name.value as string));
+      const fields = (allowlist.data?.content as { fields: any })?.fields || {};
+      const feedData = {
+        allowlistId: id!,
+        allowlistName: fields?.name,
+        blobIds: encryptedObjects,
+      };
+      setFeed(feedData);
+    } catch (err) {
+      console.error('Failed to fetch allowlist feed:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load allowlist data');
+    }
   }
 
   const onView = async (blobIds: string[], allowlistId: string) => {
@@ -129,10 +133,15 @@ const Feeds: React.FC<{ suiAddress: string }> = ({ suiAddress }) => {
             );
             setCurrentSessionKey(sessionKey);
           },
+          onError: (err) => {
+            console.error('Failed to sign personal message:', err);
+            setError(err instanceof Error ? err.message : 'Failed to sign message');
+          },
         },
       );
     } catch (error: any) {
       console.error('Error:', error);
+      setError(error instanceof Error ? error.message : 'An unexpected error occurred');
     }
   };
 

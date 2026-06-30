@@ -25,45 +25,51 @@ export function AllAllowlist() {
   const suiClient = useSuiClient();
 
   const [cardItems, setCardItems] = useState<CardItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const getCapObj = useCallback(async () => {
     if (!currentAccount?.address) return;
 
-    const res = await suiClient.getOwnedObjects({
-      owner: currentAccount?.address,
-      options: {
-        showContent: true,
-        showType: true,
-      },
-      filter: {
-        StructType: `${packageId}::allowlist::Cap`,
-      },
-    });
-    const caps = res.data
-      .map((obj) => {
-        const fields = (obj!.data!.content as { fields: any }).fields;
-        return {
-          id: fields?.id.id,
-          allowlist_id: fields?.allowlist_id,
-        };
-      })
-      .filter((item) => item !== null) as Cap[];
-    const cardItems: CardItem[] = await Promise.all(
-      caps.map(async (cap) => {
-        const allowlist = await suiClient.getObject({
-          id: cap.allowlist_id,
-          options: { showContent: true },
-        });
-        const fields = (allowlist.data?.content as { fields: any })?.fields || {};
-        return {
-          cap_id: cap.id,
-          allowlist_id: cap.allowlist_id,
-          list: fields.list,
-          name: fields.name,
-        };
-      }),
-    );
-    setCardItems(cardItems);
+    try {
+      const res = await suiClient.getOwnedObjects({
+        owner: currentAccount?.address,
+        options: {
+          showContent: true,
+          showType: true,
+        },
+        filter: {
+          StructType: `${packageId}::allowlist::Cap`,
+        },
+      });
+      const caps = res.data
+        .map((obj) => {
+          const fields = (obj!.data!.content as { fields: any }).fields;
+          return {
+            id: fields?.id.id,
+            allowlist_id: fields?.allowlist_id,
+          };
+        })
+        .filter((item) => item !== null) as Cap[];
+      const cardItems: CardItem[] = await Promise.all(
+        caps.map(async (cap) => {
+          const allowlist = await suiClient.getObject({
+            id: cap.allowlist_id,
+            options: { showContent: true },
+          });
+          const fields = (allowlist.data?.content as { fields: any })?.fields || {};
+          return {
+            cap_id: cap.id,
+            allowlist_id: cap.allowlist_id,
+            list: fields.list,
+            name: fields.name,
+          };
+        }),
+      );
+      setCardItems(cardItems);
+    } catch (err) {
+      console.error('Failed to fetch allowlists:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load allowlists');
+    }
   }, [currentAccount?.address]);
 
   useEffect(() => {
@@ -73,6 +79,7 @@ export function AllAllowlist() {
   return (
     <Card>
       <h2 style={{ marginBottom: '1rem' }}>Admin View: Owned Allowlists</h2>
+      {error && <p style={{ color: 'red', marginBottom: '1rem' }}>{error}</p>}
       <p style={{ marginBottom: '2rem' }}>
         These are all the allowlists that you have created. Click manage to edit the allowlist and
         upload new files to the allowlist.

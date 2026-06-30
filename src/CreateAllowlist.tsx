@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 export function CreateAllowlist() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const packageId = useNetworkVariable('packageId');
   const suiClient = useSuiClient();
   const { mutate: signAndExecute } = useSignAndExecuteTransaction({
@@ -55,6 +56,10 @@ export function CreateAllowlist() {
             );
           }
         },
+        onError: (err) => {
+          console.error('Create allowlist failed:', err);
+          setError(err instanceof Error ? err.message : 'Failed to create allowlist');
+        },
       },
     );
   }
@@ -66,6 +71,7 @@ export function CreateAllowlist() {
   return (
     <Card>
       <h2 style={{ marginBottom: '1rem' }}>Admin View: Allowlist</h2>
+      {error && <p style={{ color: 'red', marginBottom: '1rem' }}>{error}</p>}
       <Flex direction="row" gap="2" justify="start">
         <input placeholder="Allowlist Name" onChange={(e) => setName(e.target.value)} />
         <Button

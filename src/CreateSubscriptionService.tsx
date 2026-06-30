@@ -12,6 +12,7 @@ export function CreateService() {
   const [price, setPrice] = useState('');
   const [ttl, setTtl] = useState('');
   const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const packageId = useNetworkVariable('packageId');
   const suiClient = useSuiClient();
   const navigate = useNavigate();
@@ -57,6 +58,10 @@ export function CreateService() {
             );
           }
         },
+        onError: (err) => {
+          console.error('Create service failed:', err);
+          setError(err instanceof Error ? err.message : 'Failed to create service');
+        },
       },
     );
   }
@@ -66,6 +71,7 @@ export function CreateService() {
   return (
     <Card className="max-w-xs">
       <h2 style={{ marginBottom: '1rem' }}>Admin View: Subscription</h2>
+      {error && <p style={{ color: 'red', marginBottom: '1rem' }}>{error}</p>}
       <Flex direction="column" gap="2" justify="start">
         Price in Mist: <input onChange={(e) => setPrice(e.target.value)} />
         Subscription duration in minutes: <input onChange={(e) => setTtl(e.target.value)} />
